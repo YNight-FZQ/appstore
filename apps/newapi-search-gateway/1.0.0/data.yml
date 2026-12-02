@@ -1,0 +1,123 @@
+additionalProperties:
+  formFields:
+    - envKey: PANEL_APP_PORT_HTTP
+      default: 3000
+      labelZh: 网关宿主机端口
+      labelEn: Gateway host port
+      type: number
+      rule: paramPort
+      required: true
+      edit: true
+    - envKey: GATEWAY_NETWORK_ALIAS
+      default: newapi
+      labelZh: 网关内网兼容别名
+      labelEn: Gateway network alias
+      description:
+        zh: 生产沿用 newapi。试装时使用未占用的别名，例如 newapi-preview。
+        en: Use newapi in production or a distinct alias for a preview installation.
+      type: text
+      required: true
+      edit: true
+    - envKey: NEW_API_PUBLIC_URLS
+      default: ''
+      labelZh: 公开后台访问地址
+      labelEn: Public console origins
+      description:
+        zh: 用英文逗号填写含协议和可选端口的访问来源，例如 https://api.example.org,https://api2.example.org。容器名和本机入口由编排加入。
+        en: Separate permitted public origins with commas. The Compose file adds local origins automatically.
+      type: text
+      required: false
+      edit: true
+    - envKey: GATEWAY_TRUSTED_PROXIES
+      default: ''
+      labelZh: 网关信任的前置代理地址
+      labelEn: Trusted reverse proxies
+      description:
+        zh: 填写 OpenResty 实际连接网关的地址。多个 IP 或网段用英文逗号分隔。
+        en: Enter the OpenResty source addresses or CIDRs separated by commas.
+      type: text
+      required: false
+      edit: true
+    - envKey: GATEWAY_ADMIN_KEY
+      default: ''
+      labelZh: 搜索网关管理员密钥
+      labelEn: Search gateway admin key
+      description:
+        zh: 独立随机密钥，用于 /gateway-admin。
+        en: An independent random key for /gateway-admin.
+      type: password
+      required: true
+      edit: true
+    - envKey: TAVILY_API_KEYS
+      default: ''
+      labelZh: Tavily 初始密钥
+      labelEn: Initial Tavily API keys
+      description:
+        zh: 选填，多个用英文逗号分隔。后续在网关后台管理各个渠道。
+        en: Optional comma-separated keys for first startup. Manage providers in the gateway console.
+      type: password
+      required: false
+    - envKey: SESSION_SECRET
+      default: ''
+      labelZh: New API 会话密钥
+      labelEn: New API session secret
+      description:
+        zh: 从现有实例迁移时填原值，保留会话和加密数据。
+        en: Use the existing value when migrating to preserve sessions and encrypted data.
+      type: password
+      required: true
+    - envKey: SQL_DSN
+      default: ''
+      labelZh: New API 数据库连接串
+      labelEn: New API database connection string
+      description:
+        zh: 迁移时使用旧实例的数据库连接串。空值为 SQLite，仅适合已有 SQLite 数据或新建实例。
+        en: Reuse the old connection string when migrating. A blank value uses SQLite.
+      type: password
+      required: false
+      edit: true
+    - envKey: REDIS_CONN_STRING
+      default: ''
+      labelZh: New API Redis 连接串
+      labelEn: New API Redis connection URL
+      description:
+        zh: 迁移时沿用旧实例配置，可留空关闭 Redis。
+        en: Reuse the old Redis URL when migrating, or leave it blank to disable Redis.
+      type: password
+      required: false
+      edit: true
+    - envKey: NEW_API_DATA_DIR
+      default: ./data
+      labelZh: New API 数据目录
+      labelEn: New API data directory
+      description:
+        zh: 默认使用应用内的 data 目录。也可填已经备份并迁移到独立目录的宿主机绝对路径。
+        en: Defaults to the application data directory. An absolute host path can be used for migrated data.
+      type: text
+      required: false
+      edit: true
+    - envKey: NEW_API_IMAGE
+      default: 'calciumion/new-api:latest'
+      labelZh: New API 镜像
+      labelEn: New API image
+      description:
+        zh: 默认跟随官方 latest。首次切换时可填写当前镜像的完整摘要，并关闭 New API 自动更新。
+        en: Follows the upstream latest tag. To preserve the installed version at cutover, enter its image digest and disable New API auto-updates.
+      type: text
+      required: true
+      edit: true
+    - envKey: NEW_API_WUD_AUTO_UPDATE
+      default: 'true'
+      labelZh: New API 自动更新
+      labelEn: Automatically update New API
+      description:
+        zh: 启用时允许现有 WUD 自动更新采用 latest 的 New API 后端。固定镜像时请选择关闭。
+        en: Allows the existing WUD trigger to update the backend when using latest. Disable this when pinning an image.
+      type: select
+      required: true
+      edit: true
+      values:
+        - label: 开启
+          value: 'true'
+        - label: 关闭
+          value: 'false'

@@ -1,0 +1,23 @@
+name: New API + 搜索网关
+tags:
+  - AI
+title: New API 与服务端联网搜索
+description: 通过同一个入口访问 New API 后台、模型和联网搜索。
+additionalProperties:
+  key: newapi-search-gateway
+  name: New API + 搜索网关
+  tags:
+    - AI
+  shortDescZh: 保留 New API 入口并为模型提供联网搜索和网页抓取
+  shortDescEn: Add web search and fetching to your New API endpoint
+  description:
+    zh: 同时部署 New API 和搜索网关，让兼容的模型客户端沿用原令牌和地址。
+    en: Run New API with Search Gateway and keep existing model clients on the same address and credentials.
+  type: website
+  crossVersionUpdate: false
+  limit: 0
+  architectures:
+    - amd64
+    - arm64
+  github: https://github.com/YNight-FZQ/search-gateway
+  document: https://github.com/YNight-FZQ/search-gateway/blob/main/README.md

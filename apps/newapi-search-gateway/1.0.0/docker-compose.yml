@@ -1,0 +1,88 @@
+services:
+  gateway:
+    image: ghcr.io/ynight-fzq/search-gateway:latest
+    container_name: ${CONTAINER_NAME}
+    init: true
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${PANEL_APP_PORT_HTTP}:3000'
+    environment:
+      TZ: Asia/Shanghai
+      HOST: '0.0.0.0'
+      PORT: '3000'
+      NEW_API_BASE_URL: 'http://${CONTAINER_NAME}-backend:3000'
+      NEW_API_AUTH: 'on'
+      NEW_API_WEB_PROXY: 'on'
+      NEW_API_PUBLIC_URLS: '${NEW_API_PUBLIC_URLS:-},http://${CONTAINER_NAME}:3000,http://${GATEWAY_NETWORK_ALIAS:-newapi}:3000,http://127.0.0.1:${PANEL_APP_PORT_HTTP},http://localhost:${PANEL_APP_PORT_HTTP}'
+      GATEWAY_TRUSTED_PROXIES: '${GATEWAY_TRUSTED_PROXIES:-}'
+      GATEWAY_ADMIN_KEY: '${GATEWAY_ADMIN_KEY:?请填写网关管理员密钥}'
+      GATEWAY_DATA_DIR: /app/data
+      TAVILY_API_KEYS: '${TAVILY_API_KEYS:-}'
+      SEARCH_AUTO: intent
+      UPSTREAM_TIMEOUT_MS: '300000'
+      WEB_REQUEST_TIMEOUT_MS: '280000'
+    volumes:
+      - gateway-data:/app/data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      1panel-network:
+        aliases:
+          - '${GATEWAY_NETWORK_ALIAS:-newapi}'
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: local
+    labels:
+      createdBy: Apps
+      wud.watch: 'true'
+      wud.watch.digest: 'true'
+      wud.tag.include: '^latest$'
+      wud.trigger.docker.autoupdate.enabled: 'true'
+
+  backend:
+    image: '${NEW_API_IMAGE:-calciumion/new-api:latest}'
+    container_name: ${CONTAINER_NAME}-backend
+    restart: unless-stopped
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: 1
+      net.ipv6.conf.default.disable_ipv6: 1
+    command: ["--log-dir", "/data/logs"]
+    expose:
+      - '3000'
+    environment:
+      TZ: Asia/Shanghai
+      SESSION_SECRET: '${SESSION_SECRET:?请填写 New API 会话密钥}'
+      SQL_DSN: '${SQL_DSN:-}'
+      REDIS_CONN_STRING: '${REDIS_CONN_STRING:-}'
+    volumes:
+      - '${NEW_API_DATA_DIR:-./data}:/data'
+    networks:
+      - 1panel-network
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/status"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 6
+    labels:
+      createdBy: Apps
+      wud.watch: 'true'
+      wud.watch.digest: 'true'
+      wud.tag.include: '^latest$'
+      wud.trigger.docker.autoupdate.enabled: '${NEW_API_WUD_AUTO_UPDATE:-true}'
+
+networks:
+  1panel-network:
+    external: true
+
+volumes:
+  gateway-data:
