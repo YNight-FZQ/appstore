@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  app:
+    image: ghcr.io/ynightfzq/ynight-hub/server:latest
+    container_name: ${CONTAINER_NAME}
+    ports:
+      - '127.0.0.1:${PANEL_APP_PORT_HTTP}:3000'
+    env_file:
+      - .env
+      - path: ./conf/app.env
+        required: false
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Shanghai
+      PORT: '3000'
+    restart: unless-stopped
+    networks:
+      - 1panel-network
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/api/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 512M
+    labels:
+      createdBy: Apps
+      wud.watch: 'true'
+      wud.watch.digest: 'true'
+      wud.tag.include: '^latest$'
+      wud.trigger.docker.autoupdate.enabled: 'true'
+
+networks:
+  1panel-network:
+    external: true

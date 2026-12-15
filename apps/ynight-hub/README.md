@@ -1,34 +1,50 @@
 ## 产品介绍
 
-> 应用包同时保留版本号目录 `1.0.0` 与 `1.1.0`，不再提供 `latest` 目录；应用主镜像仍使用 `latest`，并由 What's Up Docker 自动更新。升级前备份配置、密钥、数据库和 Elasticsearch 数据；本版本尚未完成容器或 1Panel 实机验证。
+> 最新配置包为 `2.0.0`，适配上游后端 `backend-v2.0.0` 的规范配置；`1.0.0` 与 `1.1.0` 保留用于旧实例和配置对照。主镜像继续使用 `latest`，并保留 What's Up Docker（WUD）自动更新。新版编排不再包含 Elasticsearch。操作前请备份安装目录、MySQL 和仍需保留的历史日志；本次尚未完成容器或 1Panel 实机验证。
 
-YNight Hub 的后端服务，提供业务接口、登录认证、Redis 缓存、MySQL 持久化、内置 Elasticsearch 日志和 Cloudflare R2 对象存储。
+YNight Hub 的后端服务，提供业务接口、登录认证、Redis、MySQL 持久化及 Cloudflare R2 / Oracle Cloud 对象存储。新版 API 请求日志写入 MySQL `api_logs` 表。
 
-## 安装说明
+## 2.0.0 的主要变化
 
-- 安装前在 1Panel 中安装 MySQL 和 Redis，并在安装表单中选择已有服务。1Panel 会按表单随机生成 MySQL 数据库名、用户名和密码，并创建数据库。选择 1Panel 管理的 Redis 后，表单会按 `PANEL_REDIS_ROOT_PASSWORD` 自动填入该服务的密码；连接外部 Redis 时仍可手动修改。
-- 配置包 `1.1.0` 的应用变量示例位于 `1.1.0/conf/app.env.example`。首次安装时，初始化脚本会将其复制为安装目录中的 `conf/app.env`，并生成 JWT 签名密钥及 Elasticsearch 密码。请在实际的 `conf/app.env` 中填写 R2 和业务令牌等配置，随后在 1Panel 中重建应用，使新环境变量进入容器；仅重启容器不会更新环境变量。安装前也可以先填写本地应用包中的示例文件。1Panel 生成的 `.env` 保存 MySQL、Redis、端口参数和 Elasticsearch 密码。
-- Elasticsearch 8.19 与应用同编排运行，只连接 `1panel-network`。应用通过实例专属的 Elasticsearch 容器名连接，避免多个实例相互串连；兼容别名 `ynight-hub-elasticsearch` 仍保留在共享网络中，多个实例可能产生重复别名，其他容器应使用具体实例的容器名。同一 `1panel-network` 的其他容器也可访问 Elasticsearch 的容器端口（仍需认证，容器间 HTTP 未启用 TLS），请避免依赖共享网络上的通用 `elasticsearch` 服务名，以免与其他实例的名称冲突。不开放宿主机端口，索引数据保存在 `elasticsearch-data` 卷中。其容器内存上限为 2 GiB，JVM 堆固定为 1 GiB，异常退出最多自动重试 3 次，避免无上限占用主机内存或持续重启。应用等待 Elasticsearch 通过健康检查后再启动，避免初始化连接过早失败。此卷不会自动迁移旧 Elasticsearch 的日志，也不应在卸载或重建时删除。请使用 Elasticsearch 快照备份索引。
-- 当前服务器的 `vm.max_map_count` 为 65530，本编排设置 `node.store.allow_mmap=false` 避免修改宿主机内核参数。这会降低索引读写性能；如需较高吞吐量，可先将宿主机 `vm.max_map_count` 持久设置为 1048576，再移除此项配置。
-- 服务仅监听主机的 `127.0.0.1:3003`（端口可在安装时修改）；需要公网访问时，通过 1Panel/OpenResty 配置反向代理。
-- 本应用**不再内置 Watchtower**，改由宿主机上的 What's Up Docker（WUD）接管主容器的镜像更新，见下节。请勿同时启用两个更新器，否则会并发重建同一容器。主镜像位于 GHCR 私有仓库：1Panel 和 WUD 拉取镜像都依赖宿主机的 `docker login ghcr.io` 凭据，而 WUD 查询镜像更新还需要单独配置 registry 凭证，两者不能互相替代，详见「自动更新」一节。
-- `ARIA_DOWNLOAD_DIR` 是 aria2 容器内的下载目录路径；应与 aria2 的实际目录一致。该值并不在本应用容器中挂载下载目录。
-- `REDIS_DB` 是服务端实际读取的 Redis 库号变量。安装表单的数据库与 Redis 参数保存在 1Panel 生成的 `.env` 中；其他密钥保存在 `conf/app.env` 中，请控制这两个文件的访问权限。
-- 应用健康检查只验证 HTTP 服务存活，不包含 MySQL、Redis、Elasticsearch 等依赖的就绪检查。
+- **移除 Elasticsearch 容器**及 `ES_*`、`PANEL_ES_PASSWORD` 配置。API 日志改存 MySQL，旧 Elasticsearch 日志不会自动导入，请在升级前导出仍需保留的历史记录。
+- **使用规范连接串**：新版后端只读取 `DATABASE_URL` 和 `REDIS_URL`，不再读取旧 `DB_MYSQL_*`、`REDIS_HOST`、`REDIS_PORT`、`REDIS_DB`、`REDIS_PASSWORD`。安装表单直接填写两个连接串；旧实例升级时，脚本会从原有表单参数自动转换并保留原参数供回退。
+- **业务变量更新**：`TVBOX_API` 更名为 `TVBOX_API_KEY`，新增可选的 `TVBOX_BASE_URL`；`DEFAULT_OSS_PROVIDER` 改为图床专用的 `TUCHUANG_OSS_PROVIDER`（`r2` 或 `oci`），补齐 OCI 配置和两种存储的 HTTPS 公开访问地址。
+- **登录与权限不兼容旧版**：新前端通过 RSA 公钥接口提交 `encryptedPassword`，后端只验证 Argon2id 密码；旧角色菜单分配接口及 Supabase 配置已移除。请先升级/部署匹配的新前端，并按上游文档处理仍需使用的旧格式账号。
+- 删除旧版示例中后端已不使用的 `REDIS_TTL`、Bark 和 Supabase 配置；保留 JWT、`SAFE_TOKEN`、aria2 等实际使用的参数。
 
-- 本应用的两个容器（app、Elasticsearch）均只加入 `1panel-network`。MySQL、Redis 是另选的独立服务，其网络配置由对应应用管理。对已经安装的实例，同步本地应用模板不会自动重建容器；需在已安装应用中同步更新 Compose 并重建，保留数据卷及密钥文件。
+## 安装与数据库准备
 
-- 已安装实例同步应用商店不会自动变更当前容器。从 `1.0.0` 升级到 `1.1.0` 后，`watchtower` 服务已从编排中移除，1Panel 重建实例时该容器会被删除；其挂载的 `/var/lib/docker/config.json` 只读挂载也随之消失。若升级后仍残留 `*-watchtower` 容器，请手动执行 `docker rm -f <容器名>`，避免它与 WUD 并发更新主容器。
+1. 先准备可访问的 MySQL 和 Redis。**新版安装表单不再关联 1Panel 服务，也不会自动创建数据库和账号**；请提前创建目标数据库及有适当权限的账号。新版后端没有等待数据库就绪的重试编排，请确保依赖服务正常运行。
+2. 在安装表单直接填写：
+   - `DATABASE_URL=mysql://用户:密码@主机:端口/库名`
+   - `REDIS_URL=redis://:密码@主机:端口/库号`；无密码时也必须保留密码前的冒号，例如 `redis://:@redis:6379/0`。
+   用户名、密码和库名中的保留字符须使用 URL 百分号编码，例如 `@` 写作 `%40`。
+3. 安装前可在本地包的 `2.0.0/conf/app.env.example` 填写业务参数；初始化脚本会复制为实际 `conf/app.env` 并生成 JWT 密钥。已生成的 JWT 在重建和升级时保留。修改该文件后需要在 1Panel 中**重建**应用，仅重启容器不会重新加载 `env_file`。
+4. **数据库准备是启动新版前的必需步骤**，本包的脚本不会代替你执行数据库写入迁移：
+   - 已有数据库：先按上游 [PR16–PR21 MySQL 切换指南](https://github.com/YNightFZQ/ynight-hub/blob/backend-v2.0.0/apps/server/docs/CUTOVER.md) 做只读盘点，核对迁移历史、API Key 外键、密码格式和 `api_logs` 表；确认无阻断项且备份可恢复后，使用相同版本源码执行 `NODE_ENV=production pnpm exec ts-node scripts/migrate-cutover.ts --apply --database=<精确库名>`。不要在已有库上同步表结构或直接重放全部迁移。
+   - 新建空库：按上游 [空库初始化说明](https://github.com/YNightFZQ/ynight-hub/blob/backend-v2.0.0/apps/server/docs/ROLE_MENU_CLEANUP.md#starting-a-new-installation)，在已安装依赖的上游源码 `apps/server` 中执行 `node_modules/.bin/ts-node scripts/initialize-empty-database.ts --database=<空库名>`。如需要管理员，再设置 `SEED_ADMIN_PASSWORD` 并执行 seed。
+5. 镜像为生产精简运行镜像，不包含上游 TypeScript 维护脚本或源码；上述数据库操作需在上游源码工作区完成。维护脚本读取相同的 `DATABASE_URL`，应使用实际生产连接配置并明确 `NODE_ENV=production`。
+6. 服务默认仅监听宿主机 `127.0.0.1:3003`（端口可在安装时修改）；公网访问通过 1Panel/OpenResty 配置反向代理。后端只加入 `1panel-network`。
 
-## 配置包升级
+## 配置说明
 
-`1.1.0` 仅代表本地配置版本，应用主镜像 `ghcr.io/ynightfzq/ynight-hub/server:latest` 独立更新；Elasticsearch 仍固定为 8.19.22，不纳入自动更新。
+- 表单中的 `DATABASE_URL`、`REDIS_URL` 通过 1Panel 的 `.env` 和 Compose `env_file` 原样传入后端。MySQL 支持默认端口，Redis 支持 `rediss://`、ACL 用户名、IPv6 和库号；Redis 不允许查询参数或片段。MySQL 唯一允许的查询参数为 `?ssl-mode=REQUIRED`，要求 TLS 加密但不验证服务端证书或主机名。
+- 也可在 `conf/app.env` 设置同名连接串，其值优先于 `.env`；修改后必须重建容器。新版使用 Node 的 `fetch` 请求 `/api/health` 做健康检查，只验证 HTTP 服务存活，不代表 MySQL/Redis 已就绪。
+- 图床使用 `TUCHUANG_OSS_PROVIDER` 选择 `r2` 或 `oci`，复用对应的 `R2_OSS_*` / `OCI_OSS_*` 配置。图床公开直链必须配置 HTTPS 的 `*_PUBLIC_BASE_URL`；缺少图床配置不会阻止其他服务启动。OCI 使用客户密钥（Customer Secret Key），不是 API 签名密钥。
+- `ARIA_DOWNLOAD_DIR` 是 aria2 容器内的绝对路径，必须与 aria2 实际配置一致，后端启动时强制校验；它不会给本应用挂载下载目录。
+- 1Panel 的 `.env` 保存 `DATABASE_URL`、`REDIS_URL` 和端口参数，`conf/app.env` 保存 JWT、存储和业务令牌；请限制这两个文件的访问权限。`SEED_ADMIN_PASSWORD` 仅在初始化管理员时临时设置，完成后建议清空。
 
-升级前停止服务，分别备份实际安装目录的 `.env` 和 `conf/app.env`，以及 MySQL 数据、Redis 中需要保留的数据和 Elasticsearch 索引快照。升级脚本校验原 JWT 和 Elasticsearch 密码，不生成替代密钥。为处理 1Panel 升级预检的临时目录没有私有配置，`1.1.0` 的 `conf/app.env` 声明为可选；需要 Docker Compose 2.24.0 及以上支持 `env_file.required`，并须实际验证安装和升级。只同步应用商店不会更新已安装实例。
+## 从旧配置包升级
+
+1. 停止应用写入，备份完整安装目录到实例目录之外，备份 MySQL 并验证恢复；导出旧 Elasticsearch 历史日志。确保匹配的新前端已部署，并处理旧密码账号。
+2. 按上游切换指南完成已有库的受控迁移，再执行 1Panel 的配置包升级。`upgrade.sh` 会保留 JWT 和业务配置、把旧 `TVBOX_API` 改名为 `TVBOX_API_KEY`，并幂等补充 OCI 与 seed 变量；缺少规范连接串时会从旧 MySQL/Redis 表单参数转换（密码等特殊字符做 URL 编码）。旧参数保留供回退。脚本**不会**执行数据库迁移或删除旧数据。
+3. 新版 Compose 不再声明 Elasticsearch，重建后旧 Elasticsearch 容器会由编排移除，旧 `elasticsearch-data` 数据卷不会主动删除。确认不再需要历史日志后，才手动清理旧卷。
+4. 升级后检查 `.env` 中的 MySQL/Redis 参数和 `conf/app.env` 中的 R2/OCI、TVBox、aria2 参数。1Panel 同步应用商店本身不会更新已安装实例。
+5. 更早的 `latest` 配置目录实例仍建议先完整备份，再新建 `2.0.0` 实例恢复数据；不要直接卸载旧实例，以免连带删除安装目录。跨版本入口由 `crossVersionUpdate: true` 保留，不代表数据库和前端可以跳过迁移。
 
 ## 自动更新（What's Up Docker）
 
-`1.1.0` 起，`app` 服务带有以下标签，由 [What's Up Docker](https://getwud.app/)（下称 WUD）接管主容器的镜像更新，原内置 Watchtower 服务已移除：
+`app` 服务继续保留以下标签，主镜像仍为 `ghcr.io/ynightfzq/ynight-hub/server:latest`：
 
 ```yaml
 wud.watch: 'true'
@@ -37,31 +53,17 @@ wud.tag.include: '^latest$'
 wud.trigger.docker.autoupdate.enabled: 'true'
 ```
 
-`wud.watch.digest` 不可缺少：主镜像使用浮动的 `latest` 标签，标签名不会变化，WUD 只有比对镜像 digest 才能发现更新。`wud.tag.include` 把候选标签限定为 `latest`，避免 WUD 把其他标签误判为更新。
+前提是宿主机已安装本商店的 `whats-up-docker` 应用（触发器名 `docker.autoupdate`）。WUD 比较 `latest` 的 digest，发现更新后拉取镜像并重建 `app`，期间有短暂中断。
 
-Elasticsearch 使用固定版本 `8.19.22`，**未**加 WUD 标签，不会被自动更新，升级 Elasticsearch 仍须手动调整编排。
-
-前提是宿主机已安装本商店的 `whats-up-docker` 应用（触发器名 `docker.autoupdate`）。WUD 发现新 digest 后会自行拉取镜像并重建 `app` 容器，期间有短暂中断；Elasticsearch 不受影响。
-
-**WUD 只重建容器，不会升级 1Panel 配置包，也不执行数据迁移。** 主镜像若含数据库结构变更，更新前应备份 MySQL 数据和 `conf/app.env`。
+**WUD 只重建容器，不升级配置包、不执行数据库迁移，也不会先核对新版配置要求。** 每次后端发布可能包含需要手工完成的数据库或环境变更；启用自动更新即接受这一运维约束。升级前请阅读对应 `backend-v*` 发布说明并备份 MySQL 和 `conf/app.env`。
 
 ### 私有镜像需要凭据
 
-`ghcr.io/ynightfzq/ynight-hub/server` 是**私有** GHCR 仓库，匿名无法查询标签或 manifest。你已在宿主机执行 `docker login ghcr.io` 只能解决 Docker 拉取，**不能**让 WUD 查询仓库——WUD 通过自己的 registry 模块直接访问注册表 API，不读取 `~/.docker/config.json` 或 `/var/lib/docker/config.json`。
-
-要让 WUD 检测该镜像的更新，需在 `whats-up-docker` 应用的**安装表单**中填写两个可选字段：
+`ghcr.io/ynightfzq/ynight-hub/server` 是**私有** GHCR 仓库。宿主机的 `docker login ghcr.io` 只解决 Docker 拉取；WUD 查询更新使用自己的 registry API，不读取 Docker 凭据文件。需在 `whats-up-docker` 安装表单中同时填写：
 
 | 表单字段 | 填写内容 |
 | --- | --- |
 | 私有 GHCR 用户名 | GitHub 账号名 |
 | 私有 GHCR 令牌 | classic PAT（`ghp_...`），勾选 `read:packages` |
 
-字段值保存在 WUD 实例目录的 `.env` 中，不进入版本库。Compose 通过 `${WUD_REGISTRY_GHCR_LOCAL_USERNAME:-}` / `${WUD_REGISTRY_GHCR_LOCAL_TOKEN:-}` 注入容器。
-
-**两项必须同时填写。** 都留空时 WUD 会在启动日志中报告一条 `ghcr.local` 注册失败警告，这不影响公开镜像的监控，但本应用会显示为无法检测更新，**不会**被自动更新。只填其中一项等同于留空。
-
-> 注意：`docker login` 生成的凭据文件是 Docker 拉取镜像用的，与 WUD 的 registry 查询是两套独立机制。WUD 触发器在真正重建容器时调用 Docker 接口拉取镜像，这一步才使用宿主机的 `docker login` 凭据。
-
-已安装的 `1.0.0` 实例需先手动升级到 `1.1.0` 并重建容器，标签才会生效。
-
-旧 `latest` 目录已从本应用包中删除；`1.0.0` 目录仍保留，供新旧配置对比和回退参考，但 `crossVersionUpdate` 为 `true` 时 1Panel 会把 `1.1.0` 判定为可升级目标。此前从 `latest` 安装的实例仍可正常运行，但该包的 Compose 缺少 `conf/app.env` 的可选声明（`env_file` 的 `path` / `required: false`）和 `scripts/upgrade.sh`，1Panel 升级预检和升级流程可能失败。这类实例迁移到 `1.1.0` 前，请先备份完整安装目录到实例目录之外，再新建实例恢复并核验数据；不要直接卸载旧实例，1Panel 卸载可能连带删除实例目录。
+两项留空或只填一项时，本应用的私有镜像无法被 WUD 正确监控；公开镜像监控不受影响。WUD 最终重建容器、拉取镜像时仍使用宿主机的 Docker 登录凭据。

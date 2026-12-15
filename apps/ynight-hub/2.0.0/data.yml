@@ -1,0 +1,24 @@
+additionalProperties:
+  formFields:
+    - envKey: PANEL_APP_PORT_HTTP
+      default: 3003
+      labelZh: 本机 HTTP 端口
+      labelEn: Local HTTP port
+      type: number
+      rule: paramPort
+      required: true
+      edit: true
+    - envKey: DATABASE_URL
+      default: ''
+      labelZh: MySQL 连接串（mysql://用户:密码@主机:端口/库名）
+      labelEn: MySQL URL (mysql://user:password@host:port/database)
+      type: text
+      required: true
+      edit: true
+    - envKey: REDIS_URL
+      default: ''
+      labelZh: Redis 连接串（redis://:密码@主机:端口/库号）
+      labelEn: Redis URL (redis://:password@host:port/database)
+      type: text
+      required: true
+      edit: true
