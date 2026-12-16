@@ -28,7 +28,7 @@ additionalProperties:
       type: password
       required: true
       edit: true
-    - envKey: WUD_REGISTRY_GHCR_LOCAL_USERNAME
+    - envKey: WUD_REGISTRY_GHCR_PRIVATE_USERNAME
       default: ''
       labelZh: 私有 GHCR 用户名（可留空）
       labelEn: Private GHCR username (optional)
@@ -38,7 +38,7 @@ additionalProperties:
       type: text
       required: false
       edit: true
-    - envKey: WUD_REGISTRY_GHCR_LOCAL_TOKEN
+    - envKey: WUD_REGISTRY_GHCR_PRIVATE_TOKEN
       default: ''
       labelZh: 私有 GHCR 令牌（可留空）
       labelEn: Private GHCR token (optional)

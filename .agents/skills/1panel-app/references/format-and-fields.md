@@ -70,11 +70,11 @@ apps/<应用标识>/
 - `apps/qoder2api-hub`：单服务、`latest` 镜像加 WUD 自动更新标签，无脚本。
 - `apps/subconverter`：单服务、仅绑定宿主机回环地址、由 `init.sh` 生成配置文件和管理令牌；外部 INI 配置与 TOML 片段的覆盖关系需在说明中写清楚。
 - `apps/tavily-proxy`：单服务、仅绑定宿主机回环地址，使用 SQLite 数据目录持久化密钥与日志。
-- `apps/whats-up-docker`：单服务、`latest` 镜像加 WUD 自动更新标签；版本目录 `1.0.0` 是本地配置包编号，独立于上游 9.8.0，由应用自更新。
+- `apps/whats-up-docker`：单服务、固定镜像版本目录 `9.10.1`（旧 `9.8.0` 保留对照），带 WUD 自动更新标签、私有 GHCR 凭据表单字段和每 30 分钟一次的 watcher 计划。
 - `apps/ynight-hub`：MySQL 与 Redis 关联、私有配置文件、多服务编排和 `init.sh`；`PANEL_ES_PASSWORD` 无表单字段，由 `init.sh` 首次生成并写入 `.env`（升级脚本会校验存在性）；自动更新安排属于该应用自身需求，不应默认复制到新应用。
 
 已删除的模板中，WordPress 的数据库类型联动、Palworld 的布尔选项、AList 的升级参数迁移有补充价值，其可复用片段保存在[精选配置范例](selected-patterns.md)，不再作为可安装应用留在 `apps/`。
 
-新应用的分类键取自仓库 `data.yaml`，而根 `data.yml` 的中文分类名称与键对应。私有应用至少写清中文名称和说明；需要提交官方商店时，再按官方仓库的多语言与审核要求补齐内容。**版本目录编号**：本仓库部分应用（whats-up-docker、freellmapi 等）的版本目录是本地配置包编号，独立于上游镜像版本；`isNewerAppVersion` 按数字段比较版本号，包版本间的微调编号不会被判定为"可升级"，镜像更新交由 WUD/`latest` 标签完成——这是有意设计，但官方商店要求版本目录等于上游版本，两者不可混用。另注意本地应用解析时 `app.Recommend` 被固定覆盖为 `9999`（见[本地解析](https://github.com/1Panel-dev/1Panel/blob/0b0c8cbc74f76aef09350d66a790c1e3dc0cabd8/agent/app/service/app_utils.go#L1423-L1480)），根 `data.yml` 的 `recommend` 值对本地应用不生效。
+新应用的分类键取自仓库 `data.yaml`，而根 `data.yml` 的中文分类名称与键对应。私有应用至少写清中文名称和说明；需要提交官方商店时，再按官方仓库的多语言与审核要求补齐内容。**版本目录编号**：本仓库部分应用（freellmapi、qoder2api-hub、tavily-proxy、ynight-hub 等）的版本目录是本地配置包编号，独立于上游镜像版本；`isNewerAppVersion` 按数字段比较版本号，包版本间的微调编号不会被判定为"可升级"，镜像更新交由 WUD/`latest` 标签完成——这是有意设计，但官方商店要求版本目录等于上游版本，两者不可混用。另注意本地应用解析时 `app.Recommend` 被固定覆盖为 `9999`（见[本地解析](https://github.com/1Panel-dev/1Panel/blob/0b0c8cbc74f76aef09350d66a790c1e3dc0cabd8/agent/app/service/app_utils.go#L1423-L1480)），根 `data.yml` 的 `recommend` 值对本地应用不生效。
 
 生命周期脚本执行机制见[脚本调度](https://github.com/1Panel-dev/1Panel/blob/0b0c8cbc74f76aef09350d66a790c1e3dc0cabd8/agent/app/service/app_utils.go#L1011-L1047)。普通应用的安装执行 `init.sh`，升级可执行 `upgrade.sh`，卸载可执行 `uninstall.sh`；仅加入 `start.sh`、`stop.sh` 或 `restart.sh` 并不会让普通应用操作改走这些脚本。参数更新不会再次执行 `init.sh`。

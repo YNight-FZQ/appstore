@@ -22,4 +22,4 @@ additionalProperties:
     - arm64
   website: https://getwud.app/
   github: https://github.com/getwud/wud
-  document: https://github.com/getwud/wud/blob/9.8.0/website/docs/quickstart/README.md
+  document: https://github.com/getwud/wud/blob/9.10.1/website/docs/quickstart/README.md
